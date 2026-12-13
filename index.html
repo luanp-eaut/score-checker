@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Excel Viewer With Row Highlighting</title>
+  <title>Excel Row Highlighter</title>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <style>
     :root {
@@ -199,8 +199,8 @@
     table {
       border-collapse: separate;
       border-spacing: 0;
+      table-layout: fixed;
       width: max-content;
-      min-width: 100%;
       font-size: 13.5px;
     }
 
@@ -216,6 +216,9 @@
       border-right: 1px solid var(--border);
       z-index: 10;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      user-select: none;
     }
 
     thead th.row-num-header,
@@ -225,8 +228,7 @@
       background: #f8fafc;
       color: var(--muted);
       text-align: center;
-      width: 52px;
-      min-width: 52px;
+      padding: 8px 6px;
       font-size: 12px;
       user-select: none;
       z-index: 5;
@@ -234,6 +236,29 @@
 
     thead th.row-num-header {
       z-index: 15;
+    }
+
+    /* Thanh kéo resize ở mép phải mỗi cột tiêu đề */
+    .col-resizer {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 6px;
+      height: 100%;
+      cursor: col-resize;
+      user-select: none;
+      z-index: 20;
+      transition: background-color 0.15s ease;
+    }
+
+    .col-resizer:hover,
+    .col-resizer.resizing {
+      background-color: var(--primary);
+    }
+
+    body.is-resizing {
+      cursor: col-resize !important;
+      user-select: none !important;
     }
 
     tbody tr {
@@ -250,7 +275,6 @@
       border-bottom: 1px solid var(--border);
       border-right: 1px solid var(--border);
       white-space: nowrap;
-      max-width: 360px;
       overflow: hidden;
       text-overflow: ellipsis;
     }
@@ -307,7 +331,7 @@
   <header>
     <div class="brand">
       <span class="brand-badge">XLSX</span>
-      <span id="fileNameLabel">Xem &amp; Highlight dòng bảng tính excel</span>
+      <span id="fileNameLabel">Xem bảng tính &amp; Highlight dòng</span>
     </div>
     <div class="controls">
       <input
@@ -338,6 +362,7 @@
 
     <div class="table-container" id="tableContainer" tabindex="0">
       <table id="dataTable">
+        <colgroup id="tableColGroup"></colgroup>
         <thead id="tableHead"></thead>
         <tbody id="tableBody"></tbody>
       </table>
@@ -347,7 +372,7 @@
   <footer>
     <div id="statusText">Chưa tải dữ liệu. Hãy chọn hoặc kéo thả file Excel vào khung trên.</div>
     <div>
-      Điều hướng: Click chuột vào ô bất kỳ hoặc nhấn <span class="kbd">↑</span> <span class="kbd">↓</span> để đổi dòng
+      Điều hướng: Click chuột / nhấn <span class="kbd">↑</span> <span class="kbd">↓</span> đổi dòng • Kéo mép phải tiêu đề cột (hoặc double-click) để đổi độ rộng
     </div>
   </footer>
 
@@ -357,6 +382,7 @@
     const dropzone = document.getElementById("dropzone");
     const dropzoneWrapper = document.getElementById("dropzoneWrapper");
     const tableContainer = document.getElementById("tableContainer");
+    const tableColGroup = document.getElementById("tableColGroup");
     const tableHead = document.getElementById("tableHead");
     const tableBody = document.getElementById("tableBody");
     const sheetTabs = document.getElementById("sheetTabs");
@@ -365,8 +391,10 @@
     const statusText = document.getElementById("statusText");
 
     let workbook = null;
+    let currentHeaders = [];
     let currentRows = [];
     let currentColCount = 0;
+    let colWidths = [];
     let filteredRowIndices = [];
     let selectedFilteredIdx = -1;
     let selectedColIdx = 0;
@@ -382,6 +410,88 @@
     // Chuẩn hóa chuỗi để tìm kiếm không phân biệt hoa thường và khoảng trắng thừa
     function normalizeText(val) {
       return String(val ?? "").normalize("NFC").toLowerCase().trim();
+    }
+
+    // Ước tính độ rộng ban đầu hợp lý theo nội dung cột
+    function estimateInitialColWidth(colIndex) {
+      let maxLen = String(currentHeaders[colIndex] ?? "").length;
+      const sampleLimit = Math.min(currentRows.length, 100);
+      for (let i = 0; i < sampleLimit; i++) {
+        const cellLen = String(currentRows[i][colIndex] ?? "").length;
+        if (cellLen > maxLen) maxLen = cellLen;
+      }
+      return Math.min(Math.max(maxLen * 8.5 + 32, 95), 320);
+    }
+
+    // Tự động co giãn cột vừa khít nội dung dài nhất khi double-click vào mép cột
+    function autoFitColumn(colIndex) {
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.font = '600 13.5px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      const headerText = currentHeaders[colIndex] !== "" && currentHeaders[colIndex] !== undefined
+        ? String(currentHeaders[colIndex])
+        : `Cột ${colIndex + 1}`;
+      let maxWidth = ctx.measureText(headerText).width + 34;
+
+      ctx.font = '400 13.5px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      for (let i = 0; i < currentRows.length; i++) {
+        const val = String(currentRows[i][colIndex] ?? "");
+        if (val) {
+          const w = ctx.measureText(val).width + 30;
+          if (w > maxWidth) maxWidth = w;
+        }
+      }
+      const finalWidth = Math.min(Math.max(Math.ceil(maxWidth), 60), 650);
+      setColumnWidth(colIndex, finalWidth);
+    }
+
+    function setColumnWidth(colIndex, widthPx) {
+      colWidths[colIndex] = widthPx;
+      const colEl = tableColGroup.children[colIndex + 1];
+      if (colEl) {
+        colEl.style.width = widthPx + "px";
+        colEl.style.minWidth = widthPx + "px";
+      }
+    }
+
+    function attachColumnResizer(th, colIndex) {
+      const resizer = document.createElement("div");
+      resizer.className = "col-resizer";
+      resizer.title = "Kéo để thay đổi độ rộng cột (Double-click để tự động vừa nội dung)";
+
+      resizer.addEventListener("dblclick", (e) => {
+        e.stopPropagation();
+        autoFitColumn(colIndex);
+      });
+
+      resizer.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const startX = e.clientX;
+        const startWidth = colWidths[colIndex] || th.getBoundingClientRect().width;
+
+        resizer.classList.add("resizing");
+        document.body.classList.add("is-resizing");
+
+        function onMouseMove(moveEvent) {
+          const delta = moveEvent.clientX - startX;
+          const newWidth = Math.max(50, Math.round(startWidth + delta));
+          setColumnWidth(colIndex, newWidth);
+        }
+
+        function onMouseUp() {
+          resizer.classList.remove("resizing");
+          document.body.classList.remove("is-resizing");
+          document.removeEventListener("mousemove", onMouseMove);
+          document.removeEventListener("mouseup", onMouseUp);
+        }
+
+        document.addEventListener("mousemove", onMouseMove);
+        document.addEventListener("mouseup", onMouseUp);
+      });
+
+      th.appendChild(resizer);
     }
 
     browseBtn.addEventListener("click", (e) => {
@@ -457,9 +567,12 @@
       searchInput.value = "";
 
       if (raw.length === 0) {
+        currentHeaders = [];
         currentRows = [];
         currentColCount = 0;
+        colWidths = [];
         filteredRowIndices = [];
+        tableColGroup.innerHTML = "";
         tableHead.innerHTML = "";
         tableBody.innerHTML = "";
         statusText.textContent = "Sheet trống, không có dữ liệu.";
@@ -467,10 +580,27 @@
       }
 
       currentColCount = raw.reduce((max, r) => Math.max(max, r.length), 0);
-      const headers = raw[0].map(formatCellValue);
+      currentHeaders = raw[0].map(formatCellValue);
       currentRows = raw.slice(1).map((row) => row.map(formatCellValue));
 
-      // Render Header
+      // Khởi tạo colgroup để điều khiển độ rộng từng cột mượt mà
+      tableColGroup.innerHTML = "";
+      const colNum = document.createElement("col");
+      colNum.style.width = "54px";
+      colNum.style.minWidth = "54px";
+      tableColGroup.appendChild(colNum);
+
+      colWidths = [];
+      for (let c = 0; c < currentColCount; c++) {
+        const w = estimateInitialColWidth(c);
+        colWidths.push(w);
+        const col = document.createElement("col");
+        col.style.width = w + "px";
+        col.style.minWidth = w + "px";
+        tableColGroup.appendChild(col);
+      }
+
+      // Render Header kèm thanh kéo resize
       const trHead = document.createElement("tr");
       const thNum = document.createElement("th");
       thNum.className = "row-num-header";
@@ -479,7 +609,10 @@
 
       for (let c = 0; c < currentColCount; c++) {
         const th = document.createElement("th");
-        th.textContent = headers[c] !== "" && headers[c] !== undefined ? headers[c] : `Cột ${c + 1}`;
+        const label = currentHeaders[c] !== "" && currentHeaders[c] !== undefined ? currentHeaders[c] : `Cột ${c + 1}`;
+        th.textContent = label;
+        th.title = String(label);
+        attachColumnResizer(th, c);
         trHead.appendChild(th);
       }
       tableHead.innerHTML = "";
