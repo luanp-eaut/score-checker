@@ -372,7 +372,7 @@
   <footer>
     <div id="statusText">Chưa tải dữ liệu. Hãy chọn hoặc kéo thả file Excel vào khung trên.</div>
     <div>
-      Điều hướng: Click chuột / nhấn <span class="kbd">↑</span> <span class="kbd">↓</span> đổi dòng • Kéo mép phải tiêu đề cột (hoặc double-click) để đổi độ rộng
+      Click chuột / nhấn <span class="kbd">↑</span> <span class="kbd">↓</span> đổi dòng • Kéo mép phải tiêu đề cột (hoặc double-click) để đổi độ rộng
     </div>
   </footer>
 
@@ -719,7 +719,7 @@
           .filter((v) => v !== "")
           .slice(0, 4)
           .join(" | ");
-        statusText.innerHTML = `<span class="status-highlight">Đang chọn dòng ${origIdx + 1}/${total}</span> — ${preview}`;
+        statusText.innerHTML = `<span class="status-highlight">Dòng ${origIdx + 1}/${total}</span> — ${preview}`;
       } else if (shown === 0) {
         statusText.textContent = `Không tìm thấy dòng nào khớp với "${searchInput.value}".`;
       } else {
