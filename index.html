@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="vi">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -238,6 +239,85 @@
       z-index: 15;
     }
 
+    /* Nút ẩn cột xuất hiện khi hover vào tiêu đề cột */
+    .col-hide-btn {
+      position: absolute;
+      top: 50%;
+      right: 10px;
+      transform: translateY(-50%);
+      width: 20px;
+      height: 20px;
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      background: #ffffff;
+      color: #475569;
+      font-size: 12px;
+      line-height: 1;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 18;
+      transition: all 0.12s ease;
+    }
+
+    thead th:hover .col-hide-btn {
+      display: inline-flex;
+    }
+
+    .col-hide-btn:hover {
+      background: #fee2e2;
+      border-color: #fca5a5;
+      color: var(--highlight-text);
+    }
+
+    .hidden-cols-bar {
+      background: #fffbeb;
+      border-bottom: 1px solid #fde68a;
+      padding: 6px 20px;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      color: #92400e;
+    }
+
+    .hidden-col-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #fef3c7;
+      border: 1px solid #f59e0b;
+      color: #78350f;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+
+    .hidden-col-chip:hover {
+      background: #fde68a;
+    }
+
+    .btn-show-all-cols {
+      padding: 3px 10px;
+      border-radius: 6px;
+      border: 1px solid #d97706;
+      background: #ffffff;
+      color: #92400e;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-left: auto;
+    }
+
+    .btn-show-all-cols:hover {
+      background: #fef3c7;
+    }
+
     /* Thanh kéo resize ở mép phải mỗi cột tiêu đề */
     .col-resizer {
       position: absolute;
@@ -327,19 +407,15 @@
     }
   </style>
 </head>
+
 <body>
   <header>
     <div class="brand">
       <span class="brand-badge">XLSX</span>
-      <span id="fileNameLabel">Xem bảng tính &amp; Highlight dòng</span>
+      <span id="fileNameLabel">Trình xem bảng tính &amp; Highlight dòng</span>
     </div>
     <div class="controls">
-      <input
-        type="text"
-        id="searchInput"
-        class="search-box"
-        placeholder="Tìm kiếm nhanh trong bảng..."
-      />
+      <input type="text" id="searchInput" class="search-box" placeholder="Tìm kiếm nhanh trong bảng..." />
       <label class="btn btn-primary" for="fileInput">
         Chọn file Excel
       </label>
@@ -348,13 +424,15 @@
   </header>
 
   <div class="sheet-tabs" id="sheetTabs"></div>
+  <div class="hidden-cols-bar" id="hiddenColsBar"></div>
 
   <main>
     <div class="dropzone-wrapper" id="dropzoneWrapper">
       <div class="dropzone" id="dropzone">
         <h2>Kéo thả file Excel vào đây</h2>
         <p>
-          Hỗ trợ định dạng <strong>.xlsx, .xls, .csv</strong>. Toàn bộ dữ liệu được xử lý trực tiếp trên trình duyệt của bạn (không gửi lên máy chủ).
+          Hỗ trợ định dạng <strong>.xlsx, .xls, .csv</strong>. Toàn bộ dữ liệu được xử lý trực tiếp trên trình duyệt của
+          bạn (không gửi lên máy chủ).
         </p>
         <button type="button" class="btn btn-primary" id="browseBtn">Tải file từ máy tính</button>
       </div>
@@ -370,9 +448,10 @@
   </main>
 
   <footer>
-    <div id="statusText">Hãy chọn hoặc kéo thả file Excel vào khung trên.</div>
+    <div id="statusText">Chưa tải dữ liệu. Hãy chọn hoặc kéo thả file Excel vào khung trên.</div>
     <div>
-      Click chuột / nhấn <span class="kbd">↑</span> <span class="kbd">↓</span> đổi dòng • Kéo mép phải tiêu đề cột (hoặc double-click) để đổi độ rộng
+      Điều hướng: Click chuột / nhấn <span class="kbd">↑</span> <span class="kbd">↓</span> đổi dòng • Kéo mép phải tiêu
+      đề cột (hoặc double-click) để đổi độ rộng
     </div>
   </footer>
 
@@ -386,6 +465,7 @@
     const tableHead = document.getElementById("tableHead");
     const tableBody = document.getElementById("tableBody");
     const sheetTabs = document.getElementById("sheetTabs");
+    const hiddenColsBar = document.getElementById("hiddenColsBar");
     const searchInput = document.getElementById("searchInput");
     const fileNameLabel = document.getElementById("fileNameLabel");
     const statusText = document.getElementById("statusText");
@@ -395,9 +475,11 @@
     let currentRows = [];
     let currentColCount = 0;
     let colWidths = [];
+    let hiddenColSet = new Set();
+    let visibleColIndices = [];
     let filteredRowIndices = [];
     let selectedFilteredIdx = -1;
-    let selectedColIdx = 0;
+    let selectedVisibleColIdx = 0;
 
     // Loại bỏ sai số dấu phẩy động IEEE 754 (ví dụ: 6.599999999999999 -> 6.6)
     function formatCellValue(val) {
@@ -447,11 +529,66 @@
 
     function setColumnWidth(colIndex, widthPx) {
       colWidths[colIndex] = widthPx;
-      const colEl = tableColGroup.children[colIndex + 1];
-      if (colEl) {
-        colEl.style.width = widthPx + "px";
-        colEl.style.minWidth = widthPx + "px";
+      const visIdx = visibleColIndices.indexOf(colIndex);
+      if (visIdx !== -1) {
+        const colEl = tableColGroup.children[visIdx + 1];
+        if (colEl) {
+          colEl.style.width = widthPx + "px";
+          colEl.style.minWidth = widthPx + "px";
+        }
       }
+    }
+
+    function hideColumn(colIndex) {
+      if (hiddenColSet.size >= currentColCount - 1) return;
+      hiddenColSet.add(colIndex);
+      rebuildTableView(true);
+    }
+
+    function showColumn(colIndex) {
+      hiddenColSet.delete(colIndex);
+      rebuildTableView(true);
+    }
+
+    function showAllColumns() {
+      hiddenColSet.clear();
+      rebuildTableView(true);
+    }
+
+    function renderHiddenColsBar() {
+      hiddenColsBar.innerHTML = "";
+      if (hiddenColSet.size === 0) {
+        hiddenColsBar.style.display = "none";
+        return;
+      }
+      hiddenColsBar.style.display = "flex";
+
+      const label = document.createElement("span");
+      label.textContent = `Đã ẩn ${hiddenColSet.size} cột (nhấp để hiện lại):`;
+      hiddenColsBar.appendChild(label);
+
+      Array.from(hiddenColSet)
+        .sort((a, b) => a - b)
+        .forEach((cIdx) => {
+          const colTitle =
+            currentHeaders[cIdx] !== "" && currentHeaders[cIdx] !== undefined
+              ? String(currentHeaders[cIdx])
+              : `Cột ${cIdx + 1}`;
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "hidden-col-chip";
+          chip.title = `Hiện lại cột "${colTitle}"`;
+          chip.innerHTML = `<span>${colTitle}</span><span>+</span>`;
+          chip.addEventListener("click", () => showColumn(cIdx));
+          hiddenColsBar.appendChild(chip);
+        });
+
+      const showAllBtn = document.createElement("button");
+      showAllBtn.type = "button";
+      showAllBtn.className = "btn-show-all-cols";
+      showAllBtn.textContent = "Hiện tất cả";
+      showAllBtn.addEventListener("click", showAllColumns);
+      hiddenColsBar.appendChild(showAllBtn);
     }
 
     function attachColumnResizer(th, colIndex) {
@@ -572,6 +709,8 @@
         currentColCount = 0;
         colWidths = [];
         filteredRowIndices = [];
+        hiddenColSet.clear();
+        renderHiddenColsBar();
         tableColGroup.innerHTML = "";
         tableHead.innerHTML = "";
         tableBody.innerHTML = "";
@@ -599,6 +738,8 @@
         currentColCount = 0;
         colWidths = [];
         filteredRowIndices = [];
+        hiddenColSet.clear();
+        renderHiddenColsBar();
         tableColGroup.innerHTML = "";
         tableHead.innerHTML = "";
         tableBody.innerHTML = "";
@@ -610,46 +751,100 @@
       currentHeaders = nonEmptyColIndices.map((c) => rawHeaders[c] ?? "");
       currentRows = rawBodyRows.map((row) => nonEmptyColIndices.map((c) => row[c] ?? ""));
 
-      // Khởi tạo colgroup để điều khiển độ rộng từng cột mượt mà
+      hiddenColSet = new Set();
+      colWidths = [];
+      for (let c = 0; c < currentColCount; c++) {
+        colWidths.push(estimateInitialColWidth(c));
+      }
+
+      filteredRowIndices = currentRows.map((_, i) => i);
+      selectedFilteredIdx = -1;
+      selectedVisibleColIdx = 0;
+      rebuildTableView(false);
+      tableContainer.focus();
+    }
+
+    function rebuildTableView(preserveSelection = true) {
+      const prevRowIdx = preserveSelection && selectedFilteredIdx >= 0 ? filteredRowIndices[selectedFilteredIdx] : -1;
+      const prevActualCol =
+        preserveSelection && selectedVisibleColIdx >= 0 && selectedVisibleColIdx < visibleColIndices.length
+          ? visibleColIndices[selectedVisibleColIdx]
+          : 0;
+
+      visibleColIndices = [];
+      for (let c = 0; c < currentColCount; c++) {
+        if (!hiddenColSet.has(c)) {
+          visibleColIndices.push(c);
+        }
+      }
+
+      renderHiddenColsBar();
+
+      // Khởi tạo colgroup theo các cột đang hiển thị
       tableColGroup.innerHTML = "";
       const colNum = document.createElement("col");
       colNum.style.width = "54px";
       colNum.style.minWidth = "54px";
       tableColGroup.appendChild(colNum);
 
-      colWidths = [];
-      for (let c = 0; c < currentColCount; c++) {
-        const w = estimateInitialColWidth(c);
-        colWidths.push(w);
+      visibleColIndices.forEach((origColIdx) => {
+        const w = colWidths[origColIdx] || 120;
         const col = document.createElement("col");
         col.style.width = w + "px";
         col.style.minWidth = w + "px";
         tableColGroup.appendChild(col);
-      }
+      });
 
-      // Render Header kèm thanh kéo resize
+      // Render Header kèm nút ẩn cột và thanh kéo resize
       const trHead = document.createElement("tr");
       const thNum = document.createElement("th");
       thNum.className = "row-num-header";
       thNum.textContent = "#";
       trHead.appendChild(thNum);
 
-      for (let c = 0; c < currentColCount; c++) {
+      visibleColIndices.forEach((origColIdx, visIdx) => {
         const th = document.createElement("th");
-        const label = currentHeaders[c] !== "" && currentHeaders[c] !== undefined ? currentHeaders[c] : `Cột ${c + 1}`;
-        th.textContent = label;
+        const label =
+          currentHeaders[origColIdx] !== "" && currentHeaders[origColIdx] !== undefined
+            ? currentHeaders[origColIdx]
+            : `Cột ${origColIdx + 1}`;
+        const textSpan = document.createElement("span");
+        textSpan.textContent = label;
+        th.appendChild(textSpan);
         th.title = String(label);
-        attachColumnResizer(th, c);
+
+        if (visibleColIndices.length > 1) {
+          const hideBtn = document.createElement("button");
+          hideBtn.type = "button";
+          hideBtn.className = "col-hide-btn";
+          hideBtn.textContent = "×";
+          hideBtn.title = `Ẩn cột "${label}"`;
+          hideBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            hideColumn(origColIdx);
+          });
+          th.appendChild(hideBtn);
+        }
+
+        attachColumnResizer(th, origColIdx);
         trHead.appendChild(th);
-      }
+      });
       tableHead.innerHTML = "";
       tableHead.appendChild(trHead);
 
-      filteredRowIndices = currentRows.map((_, i) => i);
-      selectedFilteredIdx = -1;
-      selectedColIdx = 0;
       renderBody();
-      tableContainer.focus();
+
+      if (prevRowIdx !== -1) {
+        const newFIdx = filteredRowIndices.indexOf(prevRowIdx);
+        if (newFIdx !== -1) {
+          const mappedVisCol = visibleColIndices.indexOf(prevActualCol);
+          const nextVisCol = mappedVisCol !== -1 ? mappedVisCol : Math.min(selectedVisibleColIdx, visibleColIndices.length - 1);
+          selectRow(newFIdx, Math.max(0, nextVisCol), false);
+        } else {
+          selectedFilteredIdx = -1;
+          updateStatus();
+        }
+      }
     }
 
     function renderBody() {
@@ -665,21 +860,25 @@
         tdNum.addEventListener("click", () => selectRow(fIdx, 0));
         tr.appendChild(tdNum);
 
-        for (let c = 0; c < currentColCount; c++) {
+        visibleColIndices.forEach((origColIdx, visColIdx) => {
           const td = document.createElement("td");
-          const val = row[c] !== undefined ? row[c] : "";
+          const val = row[origColIdx] !== undefined ? row[origColIdx] : "";
           td.textContent = val;
           td.title = String(val);
-          td.addEventListener("click", () => selectRow(fIdx, c));
+          td.addEventListener("click", () => selectRow(fIdx, visColIdx));
           tr.appendChild(td);
-        }
+        });
         tableBody.appendChild(tr);
       });
 
       updateStatus();
     }
 
-    function selectRow(fIdx, colIdx, shouldScroll = false) {
+    function visColIdxSafe(idx) {
+      return idx;
+    }
+
+    function selectRow(fIdx, visColIdx, shouldScroll = false) {
       if (fIdx < 0 || fIdx >= filteredRowIndices.length) return;
 
       const prevRow = tableBody.querySelector("tr.active-row");
@@ -690,12 +889,14 @@
       }
 
       selectedFilteredIdx = fIdx;
-      if (colIdx !== undefined) selectedColIdx = colIdx;
+      if (visColIdx !== undefined) {
+        selectedVisibleColIdx = Math.max(0, Math.min(visColIdx, visibleColIndices.length - 1));
+      }
 
       const targetRow = tableBody.children[fIdx];
       if (targetRow) {
         targetRow.classList.add("active-row");
-        const targetCell = targetRow.children[selectedColIdx + 1];
+        const targetCell = targetRow.children[selectedVisibleColIdx + 1];
         if (targetCell) targetCell.classList.add("active-cell");
 
         if (shouldScroll) {
@@ -719,7 +920,7 @@
           .filter((v) => v !== "")
           .slice(0, 4)
           .join(" | ");
-        statusText.innerHTML = `<span class="status-highlight">Dòng ${origIdx + 1}/${total}</span> — ${preview}`;
+        statusText.innerHTML = `<span class="status-highlight">Đang chọn dòng ${origIdx + 1}/${total}</span> — ${preview}`;
       } else if (shown === 0) {
         statusText.textContent = `Không tìm thấy dòng nào khớp với "${searchInput.value}".`;
       } else {
@@ -763,23 +964,24 @@
       if (e.key === "ArrowDown") {
         e.preventDefault();
         const next = selectedFilteredIdx < filteredRowIndices.length - 1 ? selectedFilteredIdx + 1 : 0;
-        selectRow(next, selectedColIdx, true);
+        selectRow(next, selectedVisibleColIdx, true);
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
         const prev = selectedFilteredIdx > 0 ? selectedFilteredIdx - 1 : filteredRowIndices.length - 1;
-        selectRow(prev, selectedColIdx, true);
+        selectRow(prev, selectedVisibleColIdx, true);
       } else if (e.key === "ArrowRight") {
-        if (selectedFilteredIdx >= 0 && selectedColIdx < currentColCount - 1) {
+        if (selectedFilteredIdx >= 0 && selectedVisibleColIdx < visibleColIndices.length - 1) {
           e.preventDefault();
-          selectRow(selectedFilteredIdx, selectedColIdx + 1, false);
+          selectRow(selectedFilteredIdx, selectedVisibleColIdx + 1, false);
         }
       } else if (e.key === "ArrowLeft") {
-        if (selectedFilteredIdx >= 0 && selectedColIdx > 0) {
+        if (selectedFilteredIdx >= 0 && selectedVisibleColIdx > 0) {
           e.preventDefault();
-          selectRow(selectedFilteredIdx, selectedColIdx - 1, false);
+          selectRow(selectedFilteredIdx, selectedVisibleColIdx - 1, false);
         }
       }
     });
   </script>
 </body>
+
 </html>
