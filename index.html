@@ -579,9 +579,36 @@
         return;
       }
 
-      currentColCount = raw.reduce((max, r) => Math.max(max, r.length), 0);
-      currentHeaders = raw[0].map(formatCellValue);
-      currentRows = raw.slice(1).map((row) => row.map(formatCellValue));
+      const rawColCount = raw.reduce((max, r) => Math.max(max, r.length), 0);
+      const rawHeaders = raw[0].map(formatCellValue);
+      const rawBodyRows = raw.slice(1).map((row) => row.map(formatCellValue));
+
+      // Lọc bỏ các cột mà cả dòng tiêu đề và tất cả các hàng dữ liệu đều trống
+      const nonEmptyColIndices = [];
+      for (let c = 0; c < rawColCount; c++) {
+        const headerHasValue = String(rawHeaders[c] ?? "").trim() !== "";
+        const bodyHasValue = rawBodyRows.some((row) => String(row[c] ?? "").trim() !== "");
+        if (headerHasValue || bodyHasValue) {
+          nonEmptyColIndices.push(c);
+        }
+      }
+
+      if (nonEmptyColIndices.length === 0) {
+        currentHeaders = [];
+        currentRows = [];
+        currentColCount = 0;
+        colWidths = [];
+        filteredRowIndices = [];
+        tableColGroup.innerHTML = "";
+        tableHead.innerHTML = "";
+        tableBody.innerHTML = "";
+        statusText.textContent = "Sheet không có dữ liệu (tất cả các cột đều trống).";
+        return;
+      }
+
+      currentColCount = nonEmptyColIndices.length;
+      currentHeaders = nonEmptyColIndices.map((c) => rawHeaders[c] ?? "");
+      currentRows = rawBodyRows.map((row) => nonEmptyColIndices.map((c) => row[c] ?? ""));
 
       // Khởi tạo colgroup để điều khiển độ rộng từng cột mượt mà
       tableColGroup.innerHTML = "";
