@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Excel Row Highlighter</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --highlight-bg: #fef2f2;
+      --highlight-text: #dc2626;
+      --cell-focus: #dc2626;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 16px;
+    }
+
+    .brand-badge {
+      background: #dbeafe;
+      color: var(--primary);
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover {
+      background: #f1f5f9;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-hover);
+    }
+
+    .search-box {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 13px;
+      width: 220px;
+      outline: none;
+    }
+
+    .search-box:focus {
+      border-color: var(--primary);
+    }
+
+    .sheet-tabs {
+      background: #f1f5f9;
+      border-bottom: 1px solid var(--border);
+      padding: 6px 20px 0;
+      display: none;
+      gap: 4px;
+      overflow-x: auto;
+    }
+
+    .sheet-tab {
+      padding: 7px 14px;
+      border: 1px solid transparent;
+      border-bottom: none;
+      border-radius: 8px 8px 0 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .sheet-tab.active {
+      background: var(--surface);
+      color: var(--primary);
+      border-color: var(--border);
+      font-weight: 600;
+    }
+
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .dropzone-wrapper {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .dropzone {
+      max-width: 520px;
+      width: 100%;
+      background: var(--surface);
+      border: 2px dashed #cbd5e1;
+      border-radius: 16px;
+      padding: 48px 32px;
+      text-align: center;
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+
+    .dropzone.dragover,
+    .dropzone:hover {
+      border-color: var(--primary);
+      background: #eff6ff;
+    }
+
+    .dropzone h2 {
+      font-size: 18px;
+      margin-bottom: 8px;
+    }
+
+    .dropzone p {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+      margin-bottom: 20px;
+    }
+
+    .table-container {
+      flex: 1;
+      overflow: auto;
+      background: var(--surface);
+      display: none;
+      outline: none;
+    }
+
+    table {
+      border-collapse: separate;
+      border-spacing: 0;
+      width: max-content;
+      min-width: 100%;
+      font-size: 13.5px;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      background: #f8fafc;
+      color: #334155;
+      font-weight: 600;
+      text-align: left;
+      padding: 10px 14px;
+      border-bottom: 2px solid var(--border);
+      border-right: 1px solid var(--border);
+      z-index: 10;
+      white-space: nowrap;
+    }
+
+    thead th.row-num-header,
+    tbody td.row-num {
+      position: sticky;
+      left: 0;
+      background: #f8fafc;
+      color: var(--muted);
+      text-align: center;
+      width: 52px;
+      min-width: 52px;
+      font-size: 12px;
+      user-select: none;
+      z-index: 5;
+    }
+
+    thead th.row-num-header {
+      z-index: 15;
+    }
+
+    tbody tr {
+      cursor: pointer;
+      transition: background-color 0.08s ease;
+    }
+
+    tbody tr:hover td {
+      background-color: #f8fafc;
+    }
+
+    tbody td {
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      white-space: nowrap;
+      max-width: 360px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Highlighted active row */
+    tbody tr.active-row td {
+      background-color: var(--highlight-bg) !important;
+      color: var(--highlight-text) !important;
+      font-weight: 500;
+    }
+
+    tbody tr.active-row td.row-num {
+      background-color: #fee2e2 !important;
+      color: var(--highlight-text) !important;
+      font-weight: 700;
+    }
+
+    tbody td.active-cell {
+      outline: 2px solid var(--cell-focus);
+      outline-offset: -2px;
+      background-color: #fee2e2 !important;
+    }
+
+    footer {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 8px 20px;
+      font-size: 12.5px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .kbd {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-family: monospace;
+      font-size: 11px;
+      color: var(--text);
+    }
+
+    .status-highlight {
+      color: var(--highlight-text);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="brand-badge">XLSX</span>
+      <span id="fileNameLabel">Trình xem bảng tính &amp; Highlight dòng</span>
+    </div>
+    <div class="controls">
+      <input
+        type="text"
+        id="searchInput"
+        class="search-box"
+        placeholder="Tìm kiếm nhanh trong bảng..."
+        disabled
+      />
+      <button type="button" class="btn" id="sampleBtn">Dữ liệu mẫu</button>
+      <label class="btn btn-primary" for="fileInput">
+        Chọn file Excel
+      </label>
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" hidden />
+    </div>
+  </header>
+
+  <div class="sheet-tabs" id="sheetTabs"></div>
+
+  <main>
+    <div class="dropzone-wrapper" id="dropzoneWrapper">
+      <div class="dropzone" id="dropzone">
+        <h2>Kéo thả file Excel vào đây</h2>
+        <p>
+          Hỗ trợ định dạng <strong>.xlsx, .xls, .csv</strong>. Toàn bộ dữ liệu được xử lý trực tiếp trên trình duyệt của bạn (không gửi lên máy chủ).
+        </p>
+        <button type="button" class="btn btn-primary" id="browseBtn">Tải file từ máy tính</button>
+      </div>
+    </div>
+
+    <div class="table-container" id="tableContainer" tabindex="0">
+      <table id="dataTable">
+        <thead id="tableHead"></thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <footer>
+    <div id="statusText">Chưa tải dữ liệu. Hãy chọn file Excel hoặc dùng dữ liệu mẫu.</div>
+    <div>
+      Điều hướng: Click chuột vào ô bất kỳ hoặc nhấn <span class="kbd">↑</span> <span class="kbd">↓</span> để đổi dòng
+    </div>
+  </footer>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const browseBtn = document.getElementById("browseBtn");
+    const sampleBtn = document.getElementById("sampleBtn");
+    const dropzone = document.getElementById("dropzone");
+    const dropzoneWrapper = document.getElementById("dropzoneWrapper");
+    const tableContainer = document.getElementById("tableContainer");
+    const tableHead = document.getElementById("tableHead");
+    const tableBody = document.getElementById("tableBody");
+    const sheetTabs = document.getElementById("sheetTabs");
+    const searchInput = document.getElementById("searchInput");
+    const fileNameLabel = document.getElementById("fileNameLabel");
+    const statusText = document.getElementById("statusText");
+
+    let workbook = null;
+    let currentRows = [];
+    let filteredRowIndices = [];
+    let selectedFilteredIdx = -1;
+    let selectedColIdx = 0;
+
+    // Loại bỏ sai số dấu phẩy động IEEE 754 (ví dụ: 6.599999999999999 -> 6.6)
+    function formatCellValue(val) {
+      if (typeof val === "number" && Number.isFinite(val)) {
+        return Number(val.toPrecision(12));
+      }
+      return val !== undefined && val !== null ? val : "";
+    }
+
+    browseBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      fileInput.click();
+    });
+
+    dropzone.addEventListener("click", () => fileInput.click());
+
+    ["dragenter", "dragover"].forEach((evt) => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.add("dragover");
+      });
+    });
+
+    ["dragleave", "drop"].forEach((evt) => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("dragover");
+      });
+    });
+
+    dropzone.addEventListener("drop", (e) => {
+      const file = e.dataTransfer.files[0];
+      if (file) handleFile(file);
+    });
+
+    fileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (file) handleFile(file);
+    });
+
+    sampleBtn.addEventListener("click", () => {
+      const sampleData = [
+        ["Mã SV", "Họ và tên", "Lớp", "Điểm quá trình", "Điểm cuối kỳ", "Trạng thái"],
+        ["SV001", "Nguyễn Văn An", "CNTT-K65", 8.5, 9.0, "Đạt"],
+        ["SV002", "Trần Thị Bình", "CNTT-K65", 7.0, 7.5, "Đạt"],
+        ["SV003", "Lê Hoàng Cường", "KHDL-K65", 6.6, 6.0, "Đạt"],
+        ["SV004", "Phạm Minh Dung", "KHDL-K65", 9.0, 9.5, "Xuất sắc"],
+        ["SV005", "Hoàng Gia Em", "TTNT-K65", 4.0, 4.5, "Cần cải thiện"],
+        ["SV006", "Vũ Thị Phương", "TTNT-K65", 8.0, 8.2, "Đạt"],
+        ["SV007", "Đặng Quốc Huy", "CNTT-K65", 6.5, 7.0, "Đạt"],
+        ["SV008", "Bùi Ngọc Lan", "KHDL-K65", 8.8, 9.1, "Xuất sắc"]
+      ];
+      const ws = XLSX.utils.aoa_to_sheet(sampleData);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Danh_sach_SV");
+      workbook = wb;
+      fileNameLabel.textContent = "du_lieu_mau.xlsx";
+      renderSheetTabs();
+      loadSheet(wb.SheetNames[0]);
+    });
+
+    function handleFile(file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const data = new Uint8Array(e.target.result);
+        workbook = XLSX.read(data, { type: "array" });
+        fileNameLabel.textContent = file.name;
+        renderSheetTabs();
+        loadSheet(workbook.SheetNames[0]);
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function renderSheetTabs() {
+      sheetTabs.innerHTML = "";
+      if (!workbook || workbook.SheetNames.length === 0) {
+        sheetTabs.style.display = "none";
+        return;
+      }
+      sheetTabs.style.display = "flex";
+      workbook.SheetNames.forEach((name, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "sheet-tab" + (idx === 0 ? " active" : "");
+        btn.textContent = name;
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".sheet-tab").forEach((t) => t.classList.remove("active"));
+          btn.classList.add("active");
+          loadSheet(name);
+        });
+        sheetTabs.appendChild(btn);
+      });
+    }
+
+    function loadSheet(sheetName) {
+      const sheet = workbook.Sheets[sheetName];
+      const raw = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+
+      dropzoneWrapper.style.display = "none";
+      tableContainer.style.display = "block";
+      searchInput.disabled = false;
+      searchInput.value = "";
+
+      if (raw.length === 0) {
+        tableHead.innerHTML = "";
+        tableBody.innerHTML = "";
+        statusText.textContent = "Sheet trống, không có dữ liệu.";
+        return;
+      }
+
+      const maxCols = raw.reduce((max, r) => Math.max(max, r.length), 0);
+      const headers = raw[0].map(formatCellValue);
+      currentRows = raw.slice(1).map((row) => row.map(formatCellValue));
+
+      // Render Header
+      const trHead = document.createElement("tr");
+      const thNum = document.createElement("th");
+      thNum.className = "row-num-header";
+      thNum.textContent = "#";
+      trHead.appendChild(thNum);
+
+      for (let c = 0; c < maxCols; c++) {
+        const th = document.createElement("th");
+        th.textContent = headers[c] !== "" && headers[c] !== undefined ? headers[c] : `Cột ${c + 1}`;
+        trHead.appendChild(th);
+      }
+      tableHead.innerHTML = "";
+      tableHead.appendChild(trHead);
+
+      filteredRowIndices = currentRows.map((_, i) => i);
+      selectedFilteredIdx = -1;
+      selectedColIdx = 0;
+      renderBody(maxCols);
+      tableContainer.focus();
+    }
+
+    function renderBody(maxCols) {
+      tableBody.innerHTML = "";
+      filteredRowIndices.forEach((origIdx, fIdx) => {
+        const row = currentRows[origIdx];
+        const tr = document.createElement("tr");
+        tr.dataset.fidx = fIdx;
+
+        const tdNum = document.createElement("td");
+        tdNum.className = "row-num";
+        tdNum.textContent = origIdx + 1;
+        tdNum.addEventListener("click", () => selectRow(fIdx, 0));
+        tr.appendChild(tdNum);
+
+        for (let c = 0; c < maxCols; c++) {
+          const td = document.createElement("td");
+          const val = row[c] !== undefined ? row[c] : "";
+          td.textContent = val;
+          td.title = String(val);
+          td.addEventListener("click", () => selectRow(fIdx, c));
+          tr.appendChild(td);
+        }
+        tableBody.appendChild(tr);
+      });
+
+      updateStatus();
+    }
+
+    function selectRow(fIdx, colIdx, shouldScroll = false) {
+      if (fIdx < 0 || fIdx >= filteredRowIndices.length) return;
+
+      const prevRow = tableBody.querySelector("tr.active-row");
+      if (prevRow) {
+        prevRow.classList.remove("active-row");
+        const prevCell = prevRow.querySelector("td.active-cell");
+        if (prevCell) prevCell.classList.remove("active-cell");
+      }
+
+      selectedFilteredIdx = fIdx;
+      if (colIdx !== undefined) selectedColIdx = colIdx;
+
+      const targetRow = tableBody.children[fIdx];
+      if (targetRow) {
+        targetRow.classList.add("active-row");
+        const targetCell = targetRow.children[selectedColIdx + 1];
+        if (targetCell) targetCell.classList.add("active-cell");
+
+        if (shouldScroll) {
+          targetRow.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+      }
+
+      updateStatus();
+    }
+
+    function updateStatus() {
+      const total = currentRows.length;
+      const shown = filteredRowIndices.length;
+      if (selectedFilteredIdx >= 0 && selectedFilteredIdx < shown) {
+        const origIdx = filteredRowIndices[selectedFilteredIdx];
+        const preview = currentRows[origIdx]
+          .filter((v) => v !== "")
+          .slice(0, 4)
+          .join(" | ");
+        statusText.innerHTML = `<span class="status-highlight">Đang chọn dòng ${origIdx + 1}/${total}</span> — ${preview}`;
+      } else {
+        statusText.textContent = `Hiển thị ${shown}/${total} dòng. Click vào một ô bất kỳ để bắt đầu.`;
+      }
+    }
+
+    searchInput.addEventListener("input", () => {
+      const kw = searchInput.value.trim().toLowerCase();
+      if (!kw) {
+        filteredRowIndices = currentRows.map((_, i) => i);
+      } else {
+        filteredRowIndices = currentRows
+          .map((row, i) => ({ row, i }))
+          .filter(({ row }) => row.some((cell) => String(cell).toLowerCase().includes(kw)))
+          .map(({ i }) => i);
+      }
+      selectedFilteredIdx = -1;
+      const maxCols = tableHead.querySelectorAll("th").length - 1;
+      renderBody(maxCols);
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (document.activeElement === searchInput) return;
+      if (filteredRowIndices.length === 0) return;
+
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        const next = selectedFilteredIdx < filteredRowIndices.length - 1 ? selectedFilteredIdx + 1 : 0;
+        selectRow(next, selectedColIdx, true);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        const prev = selectedFilteredIdx > 0 ? selectedFilteredIdx - 1 : filteredRowIndices.length - 1;
+        selectRow(prev, selectedColIdx, true);
+      } else if (e.key === "ArrowRight") {
+        if (selectedFilteredIdx >= 0) {
+          const maxCols = tableHead.querySelectorAll("th").length - 1;
+          if (selectedColIdx < maxCols - 1) {
+            e.preventDefault();
+            selectRow(selectedFilteredIdx, selectedColIdx + 1, false);
+          }
+        }
+      } else if (e.key === "ArrowLeft") {
+        if (selectedFilteredIdx >= 0 && selectedColIdx > 0) {
+          e.preventDefault();
+          selectRow(selectedFilteredIdx, selectedColIdx - 1, false);
+        }
+      }
+    });
+  </script>
+</body>
+</html>
